@@ -1109,7 +1109,7 @@
       const right = new THREE.Vector3(-tan.z, 0, tan.x).normalize();
 
       playerRoot.position.copy(pt).addScaledVector(right, laneX);
-      playerRoot.lookAt(pt.clone().add(tan));
+      playerRoot.lookAt(pt.clone().addScaledVector(right, laneX).add(tan));
 
       // Opposite-lane Traffic Movement
       trafficCars.forEach((tc) => {
@@ -1119,7 +1119,7 @@
         const ttan = roadCurve.getTangentAt(tc.t);
         const tright = new THREE.Vector3(-ttan.z, 0, ttan.x).normalize();
         tc.obj.position.copy(tp).addScaledVector(tright, tc.laneOffset);
-        tc.obj.lookAt(tp.clone().sub(ttan)); // Face oncoming direction
+        tc.obj.lookAt(tp.clone().addScaledVector(tright, tc.laneOffset).sub(ttan));
       });
 
       // Camera Chase vs 360 Orbit
