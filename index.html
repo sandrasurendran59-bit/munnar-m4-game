@@ -900,21 +900,48 @@
       './assets/models/bmw_m4.glb',
       (gltf) => {
         const car = gltf.scene;
+        const bounds = new THREE.Box3().setFromObject(car);
+        const size = bounds.getSize(new THREE.Vector3());
+        const center = bounds.getCenter(new THREE.Vector3());
+        car.position.set(-center.x, -bounds.min.y, -center.z);
+
+        const carPlacement = new THREE.Group();
+        carPlacement.add(car);
+        carPlacement.scale.setScalar(4.794 / size.z);
+
         car.traverse((node) => {
           if (node.isMesh) {
             node.castShadow = true;
             node.receiveShadow = true;
-            if (/paint|body|exterior/i.test(node.name)) node.material = saoPauloYellow;
+            const materials = Array.isArray(node.material) ? node.material : [node.material];
+            materials.forEach((material) => {
+              const materialName = material.name.toLowerCase();
+              if (/body|livery|exterior|paint/.test(materialName)) {
+                material.color?.set(saoPauloYellow.color);
+                material.metalness = 0.58;
+                material.roughness = 0.16;
+                if ('clearcoat' in material) {
+                  material.clearcoat = 1;
+                  material.clearcoatRoughness = 0.05;
+                }
+                material.needsUpdate = true;
+              }
+            });
           }
         });
-        car.scale.setScalar(1.0);
-        playerRoot.add(car);
-        loadStatus.textContent = 'BMW M4 Competition loaded!';
+        playerRoot.add(carPlacement);
+        loadStatus.textContent = 'Real BMW M4 Competition loaded';
+        setTimeout(() => loaderEl.classList.add('hidden'), 450);
       },
-      undefined,
+      (event) => {
+        if (event.lengthComputable) {
+          loadStatus.textContent = `Loading BMW M4 model... ${Math.round(event.loaded / event.total * 100)}%`;
+        }
+      },
       () => {
         playerRoot.add(createBMWM4Fallback());
-        loadStatus.textContent = 'BMW M4 Competition ready';
+        loadStatus.textContent = 'BMW M4 fallback ready';
+        setTimeout(() => loaderEl.classList.add('hidden'), 450);
       }
     );
 
@@ -943,8 +970,6 @@
       );
       trafficCars.push({ ...def, obj: holder });
     });
-
-    setTimeout(() => loaderEl.classList.add('hidden'), 1200);
 
     // --- 5. CONTROLS, ROTATION & PHYSICS ---
     let progressT = 0.02;
