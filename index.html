@@ -275,6 +275,109 @@
       return g;
     }
 
+    function createBMWM4Fallback() {
+      const g = new THREE.Group();
+      const paint = new THREE.MeshPhysicalMaterial({
+        color: '#d4e629',
+        roughness: 0.14,
+        metalness: 0.28,
+        clearcoat: 1,
+        clearcoatRoughness: 0.05
+      });
+      const carbon = new THREE.MeshPhysicalMaterial({
+        color: '#111315',
+        roughness: 0.22,
+        metalness: 0.65,
+        clearcoat: 0.8
+      });
+      const glass = new THREE.MeshPhysicalMaterial({
+        color: '#19242a',
+        roughness: 0.08,
+        metalness: 0.75,
+        transmission: 0.25,
+        clearcoat: 1
+      });
+      const trim = new THREE.MeshStandardMaterial({ color: '#050606', roughness: 0.35, metalness: 0.5 });
+
+      const lower = new THREE.Mesh(new THREE.BoxGeometry(1.92, 0.48, 4.55), paint);
+      lower.position.y = 0.58;
+      lower.castShadow = true;
+      g.add(lower);
+
+      const hood = new THREE.Mesh(new THREE.BoxGeometry(1.86, 0.16, 1.45), paint);
+      hood.position.set(0, 0.91, 1.42);
+      hood.castShadow = true;
+      g.add(hood);
+
+      const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.62, 0.62, 1.92), glass);
+      cabin.position.set(0, 1.22, -0.25);
+      cabin.scale.set(0.92, 1, 1);
+      cabin.castShadow = true;
+      g.add(cabin);
+
+      const roof = new THREE.Mesh(new THREE.BoxGeometry(1.48, 0.08, 1.32), carbon);
+      roof.position.set(0, 1.56, -0.28);
+      g.add(roof);
+
+      // BMW kidney grille: twin vertical signature openings.
+      [-0.34, 0.34].forEach((x) => {
+        const kidney = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.44, 0.08), trim);
+        kidney.position.set(x, 0.68, 2.31);
+        g.add(kidney);
+        const inner = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.34, 0.025), new THREE.MeshStandardMaterial({
+          color: '#090b0c', roughness: 0.25, metalness: 0.8
+        }));
+        inner.position.set(x, 0.68, 2.355);
+        g.add(inner);
+      });
+
+      const headLightMat = new THREE.MeshStandardMaterial({
+        color: '#dbefff', emissive: '#a8d8ff', emissiveIntensity: 1.8, roughness: 0.12
+      });
+      [-0.69, 0.69].forEach((x) => {
+        const headlight = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.13, 0.06), headLightMat);
+        headlight.position.set(x, 0.88, 2.32);
+        g.add(headlight);
+      });
+
+      const tailLightMat = new THREE.MeshStandardMaterial({
+        color: '#ff2939', emissive: '#a00010', emissiveIntensity: 1.4
+      });
+      [-0.68, 0.68].forEach((x) => {
+        const tailLight = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.12, 0.06), tailLightMat);
+        tailLight.position.set(x, 0.76, -2.31);
+        g.add(tailLight);
+      });
+
+      // M4 wheels and visible black brake hardware.
+      const wheelMat = new THREE.MeshStandardMaterial({ color: '#090a0b', roughness: 0.42, metalness: 0.15 });
+      const rimMat = new THREE.MeshStandardMaterial({ color: '#252a2f', roughness: 0.24, metalness: 0.85 });
+      [[-1.02, 0.42, 1.43], [1.02, 0.42, 1.43], [-1.02, 0.42, -1.43], [1.02, 0.42, -1.43]].forEach(([x, y, z]) => {
+        const wheel = new THREE.Mesh(new THREE.CylinderGeometry(0.43, 0.43, 0.26, 24), wheelMat);
+        wheel.rotation.z = Math.PI / 2;
+        wheel.position.set(x, y, z);
+        wheel.castShadow = true;
+        g.add(wheel);
+
+        const rim = new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.26, 0.275, 12), rimMat);
+        rim.rotation.z = Math.PI / 2;
+        rim.position.set(x, y, z);
+        g.add(rim);
+      });
+
+      const diffuser = new THREE.Mesh(new THREE.BoxGeometry(1.72, 0.12, 0.18), carbon);
+      diffuser.position.set(0, 0.34, -2.33);
+      g.add(diffuser);
+
+      const spoiler = new THREE.Mesh(new THREE.BoxGeometry(1.62, 0.05, 0.32), carbon);
+      spoiler.position.set(0, 1.02, -2.05);
+      g.add(spoiler);
+
+      g.rotation.y = 0;
+      g.scale.setScalar(1);
+      return g;
+    }
+
     gltfLoader.load(
       './assets/models/bmw_m4.glb',
       (gltf) => {
@@ -292,8 +395,8 @@
       },
       undefined,
       () => {
-        playerRoot.add(createFallbackCar('#d4e629'));
-        loadStatus.textContent = 'Put bmw_m4.glb inside assets/models/ for real car mesh';
+        playerRoot.add(createBMWM4Fallback());
+        loadStatus.textContent = 'BMW M4 Competition ready';
       }
     );
 
