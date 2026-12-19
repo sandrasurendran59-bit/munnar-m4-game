@@ -168,15 +168,15 @@
     scene.background = new THREE.Color('#b9c9cf');
     scene.fog = new THREE.FogExp2('#c3d1d6', 0.0018);
 
-    const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.2, 900);
+    const camera = new THREE.PerspectiveCamera(52, window.innerWidth / window.innerHeight, 0.2, 900);
     camera.position.set(0, 4, 11);
 
     const controls = new OrbitControls(camera, canvas);
     controls.enableDamping = true;
     controls.dampingFactor = 0.06;
     controls.maxPolarAngle = Math.PI * 0.48;
-    controls.minDistance = 5;
-    controls.maxDistance = 24;
+    controls.minDistance = 4;
+    controls.maxDistance = 20;
 
     // --- 2. HDRI LIGHTING (FOR REAL CAR REFLECTIONS) ---
     const pmremGenerator = new THREE.PMREMGenerator(renderer);
@@ -221,7 +221,22 @@
       const x = Math.sin(i * 0.14) * 32 + Math.cos(i * 0.07) * 18;
       roadPoints.push(new THREE.Vector3(x, 0, z));
     }
-    const roadCurve = new THREE.CatmullRomCurve3(roadPoints);
+    roadPoints.push(
+      new THREE.Vector3(25, 0, -1725),
+      new THREE.Vector3(110, 0, -1740),
+      new THREE.Vector3(200, 0, -1640),
+      new THREE.Vector3(270, 0, -1440),
+      new THREE.Vector3(315, 0, -1200),
+      new THREE.Vector3(315, 0, -940),
+      new THREE.Vector3(300, 0, -650),
+      new THREE.Vector3(260, 0, -380),
+      new THREE.Vector3(210, 0, -180),
+      new THREE.Vector3(150, 0, -40),
+      new THREE.Vector3(75, 0, 10),
+      new THREE.Vector3(1, 0, 52)
+    );
+    const roadCurve = new THREE.CatmullRomCurve3(roadPoints, true, 'centripetal');
+    const roadLength = roadCurve.getLength();
 
     const roadTextureCanvas = document.createElement('canvas');
     roadTextureCanvas.width = 256;
@@ -251,7 +266,7 @@
 
     const roadWidth = 11.5;
     const segments = 420;
-    const roadGeo = new THREE.PlaneGeometry(roadWidth, roadCurve.getLength(), 1, segments);
+    const roadGeo = new THREE.PlaneGeometry(roadWidth, roadLength, 1, segments);
     const pos = roadGeo.attributes.position;
     for (let i = 0; i <= segments; i++) {
       const t = i / segments;
@@ -261,18 +276,23 @@
 
       const iL = i * 2;
       const iR = i * 2 + 1;
-      pos.setXYZ(iL, pt.x - side.x * roadWidth * 0.5, 0.02, pt.z - side.z * roadWidth * 0.5);
-      pos.setXYZ(iR, pt.x + side.x * roadWidth * 0.5, 0.02, pt.z + side.z * roadWidth * 0.5);
+      pos.setXYZ(iL, pt.x - side.x * roadWidth * 0.5, pt.y + 0.02, pt.z - side.z * roadWidth * 0.5);
+      pos.setXYZ(iR, pt.x + side.x * roadWidth * 0.5, pt.y + 0.02, pt.z + side.z * roadWidth * 0.5);
     }
     roadGeo.computeVertexNormals();
     const roadMesh = new THREE.Mesh(roadGeo, roadMat);
     roadMesh.receiveShadow = true;
     scene.add(roadMesh);
 
+    const terrainRoadSamples = Array.from({ length: 600 }, (_, i) => roadCurve.getPointAt(i / 600));
     function terrainHeightAt(x, z) {
-      const segment = -z / 12;
-      const roadCenterX = Math.sin(segment * 0.14) * 32 + Math.cos(segment * 0.07) * 18;
-      const distanceFromRoad = Math.abs(x - roadCenterX);
+      let nearestDistanceSquared = Infinity;
+      for (const point of terrainRoadSamples) {
+        const dx = x - point.x;
+        const dz = z - point.z;
+        nearestDistanceSquared = Math.min(nearestDistanceSquared, dx * dx + dz * dz);
+      }
+      const distanceFromRoad = Math.sqrt(nearestDistanceSquared);
       const slope = THREE.MathUtils.clamp((distanceFromRoad - 15) / 210, 0, 1);
       const hillShape = 12 + 12 * Math.abs(Math.sin(x * 0.011 + z * 0.006)) +
         8 * Math.abs(Math.cos(z * 0.009 - x * 0.008));
@@ -388,7 +408,7 @@
       scene.add(edgeLine);
     });
 
-    const centreDashCount = Math.floor(roadCurve.getLength() / 12);
+    const centreDashCount = Math.floor(roadLength / 12);
     const centreDashes = new THREE.InstancedMesh(
       new THREE.BoxGeometry(0.13, 0.025, 4.2),
       new THREE.MeshStandardMaterial({ color: '#e5e5de', roughness: 0.72 }),
@@ -397,7 +417,7 @@
     const dashTransform = new THREE.Object3D();
     const forwardAxis = new THREE.Vector3(0, 0, 1);
     for (let i = 0; i < centreDashCount; i++) {
-      const t = (i * 12) / roadCurve.getLength();
+      const t = (i * 12) / roadLength;
       const tangent = roadCurve.getTangentAt(t);
       dashTransform.position.copy(roadCurve.getPointAt(t)).setY(0.06);
       dashTransform.quaternion.setFromUnitVectors(forwardAxis, tangent);
@@ -419,17 +439,19 @@
       scene.add(rail);
     });
 
+    const teaSamples = 420;
+    const teaRows = 4;
     const teaBushes = new THREE.InstancedMesh(
       new THREE.SphereGeometry(0.68, 7, 5),
       new THREE.MeshStandardMaterial({ color: '#416c31', roughness: 1 }),
-      1920
+      teaSamples * teaRows * 2
     );
     const bushTransform = new THREE.Object3D();
     let bushIndex = 0;
-    for (let row = 0; row < 4; row++) {
+    for (let row = 0; row < teaRows; row++) {
       for (const side of [-1, 1]) {
-        for (let i = 0; i < 240; i++) {
-          const t = i / 240;
+        for (let i = 0; i < teaSamples; i++) {
+          const t = i / teaSamples;
           const offset = side * (9 + row * 4.4);
           const point = roadPointAt(t, offset);
           point.y = terrainHeightAt(point.x, point.z) + 0.45;
@@ -947,11 +969,11 @@
 
     // Opposite-Lane Real Traffic
     const trafficDefs = [
-      { path: './assets/models/traffic_fortuner.glb', type: 'suv', fallbackColor: '#e9ece9', t: 0.12, speed: 0.009, laneOffset: 2.8 },
-      { path: './assets/models/traffic_swift.glb', type: 'hatchback', fallbackColor: '#c83e31', t: 0.28, speed: 0.011, laneOffset: 2.9 },
-      { path: './assets/models/traffic_bus.glb', type: 'bus', fallbackColor: '#f0d477', t: 0.41, speed: 0.008, laneOffset: 2.7 },
-      { path: './assets/models/traffic_bike.glb', type: 'bike', fallbackColor: '#315b3c', t: 0.56, speed: 0.013, laneOffset: 1.7 },
-      { path: './assets/models/traffic_sedan.glb', type: 'sedan', fallbackColor: '#3877a5', t: 0.72, speed: 0.01, laneOffset: 2.8 }
+      { path: './assets/models/traffic_fortuner.glb', type: 'suv', fallbackColor: '#e9ece9', t: 0.12, speed: 78, laneOffset: 2.8 },
+      { path: './assets/models/traffic_swift.glb', type: 'hatchback', fallbackColor: '#c83e31', t: 0.28, speed: 66, laneOffset: 2.9 },
+      { path: './assets/models/traffic_bus.glb', type: 'bus', fallbackColor: '#f0d477', t: 0.41, speed: 52, laneOffset: 2.7 },
+      { path: './assets/models/traffic_bike.glb', type: 'bike', fallbackColor: '#315b3c', t: 0.56, speed: 82, laneOffset: 1.7 },
+      { path: './assets/models/traffic_sedan.glb', type: 'sedan', fallbackColor: '#3877a5', t: 0.72, speed: 74, laneOffset: 2.8 }
     ];
     const trafficCars = [];
 
@@ -1061,15 +1083,23 @@
 
     // Minimap
     const miniCtx = document.getElementById('minimapCanvas').getContext('2d');
+    const routeBounds = roadPoints.reduce((bounds, point) => ({
+      minX: Math.min(bounds.minX, point.x),
+      maxX: Math.max(bounds.maxX, point.x),
+      minZ: Math.min(bounds.minZ, point.z),
+      maxZ: Math.max(bounds.maxZ, point.z)
+    }), { minX: Infinity, maxX: -Infinity, minZ: Infinity, maxZ: -Infinity });
+    const mapX = (x) => 10 + (x - routeBounds.minX) * 110 / (routeBounds.maxX - routeBounds.minX);
+    const mapY = (z) => 10 + (z - routeBounds.minZ) * 110 / (routeBounds.maxZ - routeBounds.minZ);
     function drawMinimap() {
       miniCtx.clearRect(0, 0, 130, 130);
       miniCtx.strokeStyle = 'rgba(255,255,255,0.7)';
       miniCtx.lineWidth = 4;
       miniCtx.beginPath();
-      for (let i = 0; i <= 40; i++) {
-        const pt = roadCurve.getPointAt(i / 40);
-        const mx = 65 + pt.x * 0.65;
-        const my = 115 + pt.z * 0.06;
+      for (let i = 0; i <= 80; i++) {
+        const pt = roadCurve.getPointAt(i / 80);
+        const mx = mapX(pt.x);
+        const my = mapY(pt.z);
         if (i === 0) miniCtx.moveTo(mx, my);
         else miniCtx.lineTo(mx, my);
       }
@@ -1078,7 +1108,7 @@
       const p = roadCurve.getPointAt(progressT);
       miniCtx.fillStyle = '#d4e629';
       miniCtx.beginPath();
-      miniCtx.arc(65 + p.x * 0.65, 115 + p.z * 0.06, 5, 0, Math.PI * 2);
+      miniCtx.arc(mapX(p.x), mapY(p.z), 5, 0, Math.PI * 2);
       miniCtx.fill();
     }
 
@@ -1103,7 +1133,7 @@
       const steer = (keys.right ? 1 : 0) - (keys.left ? 1 : 0) + (tiltEnabled ? tiltInput : 0);
       laneX = THREE.MathUtils.clamp(laneX + steer * (3.5 + speed * 0.025) * dt, -4.4, 4.4);
 
-      progressT = (progressT + (speed * 0.00018) * dt) % 0.96;
+      progressT = (progressT + speed / 3.6 * dt / roadLength) % 1;
       const pt = roadCurve.getPointAt(progressT);
       const tan = roadCurve.getTangentAt(progressT);
       const right = new THREE.Vector3(-tan.z, 0, tan.x).normalize();
@@ -1113,8 +1143,7 @@
 
       // Opposite-lane Traffic Movement
       trafficCars.forEach((tc) => {
-        tc.t -= tc.speed * dt;
-        if (tc.t < 0.01) tc.t = 0.96;
+        tc.t = (tc.t - tc.speed / 3.6 * dt / roadLength + 1) % 1;
         const tp = roadCurve.getPointAt(tc.t);
         const ttan = roadCurve.getTangentAt(tc.t);
         const tright = new THREE.Vector3(-ttan.z, 0, ttan.x).normalize();
@@ -1125,7 +1154,7 @@
       // Camera Chase vs 360 Orbit
       controls.target.copy(playerRoot.position).add(new THREE.Vector3(0, 1.1, 0));
       if (camMode === 'chase') {
-        const backOffset = tan.clone().multiplyScalar(-9.5).add(new THREE.Vector3(0, 3.55, 0));
+        const backOffset = tan.clone().multiplyScalar(-7.4).add(new THREE.Vector3(0, 3.2, 0));
         camera.position.lerp(playerRoot.position.clone().add(backOffset), 0.09);
       }
       controls.update();
