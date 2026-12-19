@@ -1,0 +1,485 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>BMW M4 Competition (KL55AR0088) - Munnar Ghat 3D</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; }
+    html, body {
+      width: 100%; height: 100%; overflow: hidden;
+      background: #0b1114; font-family: 'Segoe UI', system-ui, sans-serif; color: #fff;
+    }
+    #app {
+      position: relative; width: 100vw; height: 100vh;
+      transform-origin: center center; transition: transform 0.35s ease;
+    }
+    /* Portrait phone fallback rotation to 16:9 landscape */
+    #app.force-landscape {
+      width: 100vh; height: 100vw;
+      position: fixed; top: 50%; left: 50%;
+      transform: translate(-50%, -50%) rotate(90deg);
+    }
+    canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+
+    /* Top Control Bar */
+    .top-bar {
+      position: absolute; top: 14px; left: 16px; right: 16px;
+      display: flex; justify-content: space-between; align-items: center;
+      pointer-events: none; z-index: 20;
+    }
+    .btn-group { display: flex; gap: 8px; pointer-events: auto; flex-wrap: wrap; }
+    button {
+      background: rgba(15, 22, 26, 0.72); color: #f5f7f8;
+      border: 1px solid rgba(255, 255, 255, 0.25);
+      backdrop-filter: blur(8px);
+      padding: 8px 14px; border-radius: 999px; font-size: 13px; font-weight: 600;
+      cursor: pointer; transition: 0.2s;
+    }
+    button:hover, button.active { background: #d4e629; color: #0b1114; border-color: #d4e629; }
+
+    /* Bottom-Left Minimap */
+    .minimap-wrap {
+      position: absolute; bottom: 18px; left: 18px;
+      width: 130px; height: 130px; border-radius: 50%;
+      background: rgba(12, 18, 22, 0.55); border: 1.5px solid rgba(255,255,255,0.28);
+      backdrop-filter: blur(6px); overflow: hidden; pointer-events: none; z-index: 15;
+    }
+    #minimapCanvas { width: 100%; height: 100%; }
+
+    /* Bottom-Right Speedometer */
+    .hud-speed {
+      position: absolute; bottom: 18px; right: 20px;
+      width: 150px; height: 150px; border-radius: 50%;
+      background: radial-gradient(circle, rgba(15,20,24,0.4) 40%, rgba(15,20,24,0.75) 100%);
+      border: 2px solid rgba(255,255,255,0.25);
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      pointer-events: none; z-index: 15;
+    }
+    .speed-val { font-size: 46px; font-weight: 700; line-height: 1; letter-spacing: -1px; }
+    .speed-unit { font-size: 11px; letter-spacing: 2px; opacity: 0.8; margin-top: 2px; }
+    .gear-val { font-size: 15px; font-weight: 700; color: #ff5454; margin-bottom: 2px; }
+
+    /* Mobile Touch Controls */
+    .touch-controls {
+      position: absolute; bottom: 20px; left: 50%; transform: translateX(-50%);
+      display: flex; gap: 14px; z-index: 20;
+    }
+    .touch-btn {
+      width: 58px; height: 58px; border-radius: 50%; font-size: 20px;
+      display: flex; align-items: center; justify-content: center;
+      background: rgba(15, 22, 26, 0.65); border: 1px solid rgba(255,255,255,0.3);
+    }
+
+    /* Loading Overlay */
+    #loader {
+      position: absolute; inset: 0; background: #0b1114;
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      z-index: 50; gap: 12px; transition: opacity 0.4s ease;
+    }
+    #loader.hidden { opacity: 0; pointer-events: none; }
+    .badge {
+      background: #d4e629; color: #000; padding: 4px 12px; border-radius: 4px;
+      font-weight: 800; letter-spacing: 1px; font-size: 13px;
+    }
+  </style>
+
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://unpkg.com/three@0.168.0/build/three.module.js",
+        "three/addons/": "https://unpkg.com/three@0.168.0/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div id="app">
+    <div id="loader">
+      <div class="badge">KL55AR0088</div>
+      <h2>Loading Real 3D Assets...</h2>
+      <p id="loadStatus" style="opacity:0.75;font-size:13px;">Initializing WebGL & HDRI lighting</p>
+    </div>
+
+    <div class="top-bar">
+      <div class="btn-group">
+        <button id="btnRotate">Rotate Landscape</button>
+        <button id="btnCam">Camera: Chase</button>
+        <button id="btnAutoRotate">Auto-Rotate: Off</button>
+        <button id="btnTilt">Tilt Steer: Off</button>
+      </div>
+      <div class="btn-group">
+        <button id="btnReset">Reset Car</button>
+      </div>
+    </div>
+
+    <div class="minimap-wrap"><canvas id="minimapCanvas" width="130" height="130"></canvas></div>
+
+    <div class="hud-speed">
+      <div class="gear-val" id="gearTxt">G1</div>
+      <div class="speed-val" id="speedTxt">0</div>
+      <div class="speed-unit">KM/H</div>
+    </div>
+
+    <div class="touch-controls">
+      <button class="touch-btn" id="tLeft">◀</button>
+      <button class="touch-btn" id="tBrake">▼</button>
+      <button class="touch-btn" id="tGas">▲</button>
+      <button class="touch-btn" id="tRight">▶</button>
+    </div>
+
+    <canvas id="gameCanvas"></canvas>
+  </div>
+
+  <script type="module">
+    import * as THREE from 'three';
+    import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+    import { RGBELoader } from 'three/addons/loaders/RGBELoader.js';
+    import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+    const appEl = document.getElementById('app');
+    const canvas = document.getElementById('gameCanvas');
+    const loaderEl = document.getElementById('loader');
+    const loadStatus = document.getElementById('loadStatus');
+
+    // --- 1. RENDERER & REALISTIC TONE MAPPING ---
+    const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    renderer.toneMappingExposure = 1.05;
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+    const scene = new THREE.Scene();
+    scene.background = new THREE.Color('#b9c9cf');
+    scene.fog = new THREE.FogExp2('#c3d1d6', 0.0045);
+
+    const camera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.2, 600);
+    camera.position.set(0, 2.7, 7.2);
+
+    const controls = new OrbitControls(camera, canvas);
+    controls.enableDamping = true;
+    controls.dampingFactor = 0.06;
+    controls.maxPolarAngle = Math.PI * 0.48;
+    controls.minDistance = 4;
+    controls.maxDistance = 16;
+
+    // --- 2. HDRI LIGHTING (FOR REAL CAR REFLECTIONS) ---
+    const pmremGenerator = new THREE.PMREMGenerator(renderer);
+    new RGBELoader().load(
+      './assets/hdri/munnar_mist.hdr',
+      (hdrTex) => {
+        const envMap = pmremGenerator.fromEquirectangular(hdrTex).texture;
+        scene.environment = envMap;
+        scene.background = envMap;
+        hdrTex.dispose();
+        pmremGenerator.dispose();
+      },
+      undefined,
+      () => {
+        console.warn('HDRI not found yet — using fallback daylight.');
+      }
+    );
+
+    const sun = new THREE.DirectionalLight('#fff8ec', 2.4);
+    sun.position.set(45, 70, 30);
+    sun.castShadow = true;
+    sun.shadow.mapSize.set(2048, 2048);
+    scene.add(sun);
+    scene.add(new THREE.HemisphereLight('#d6e6f2', '#2f452d', 1.1));
+
+    // --- 3. WINDING MUNNAR GHAT ROAD & TERRAIN ---
+    const roadPoints = [];
+    for (let i = 0; i <= 140; i++) {
+      const z = -i * 12;
+      const x = Math.sin(i * 0.14) * 32 + Math.cos(i * 0.07) * 18;
+      roadPoints.push(new THREE.Vector3(x, 0, z));
+    }
+    const roadCurve = new THREE.CatmullRomCurve3(roadPoints);
+
+    const roadMat = new THREE.MeshStandardMaterial({
+      color: '#2c3136',
+      roughness: 0.28, // Damp wet asphalt reflection
+      metalness: 0.18
+    });
+
+    const roadWidth = 11.5;
+    const segments = 420;
+    const roadGeo = new THREE.PlaneGeometry(roadWidth, roadCurve.getLength(), 1, segments);
+    const pos = roadGeo.attributes.position;
+    for (let i = 0; i <= segments; i++) {
+      const t = i / segments;
+      const pt = roadCurve.getPointAt(t);
+      const tan = roadCurve.getTangentAt(t);
+      const side = new THREE.Vector3(-tan.z, 0, tan.x).normalize();
+
+      const iL = i * 2;
+      const iR = i * 2 + 1;
+      pos.setXYZ(iL, pt.x - side.x * roadWidth * 0.5, 0.02, pt.z - side.z * roadWidth * 0.5);
+      pos.setXYZ(iR, pt.x + side.x * roadWidth * 0.5, 0.02, pt.z + side.z * roadWidth * 0.5);
+    }
+    roadGeo.computeVertexNormals();
+    const roadMesh = new THREE.Mesh(roadGeo, roadMat);
+    roadMesh.receiveShadow = true;
+    scene.add(roadMesh);
+
+    // Green tea-estate valley ground
+    const ground = new THREE.Mesh(
+      new THREE.PlaneGeometry(1800, 2600),
+      new THREE.MeshStandardMaterial({ color: '#2b4a26', roughness: 0.95 })
+    );
+    ground.rotation.x = -Math.PI / 2;
+    ground.position.set(0, -0.05, -800);
+    ground.receiveShadow = true;
+    scene.add(ground);
+
+    // --- 4. LOAD REAL BMW M4 (KL55AR0088) & TRAFFIC MODELS ---
+    const gltfLoader = new GLTFLoader();
+    const texLoader = new THREE.TextureLoader();
+
+    const playerRoot = new THREE.Group();
+    scene.add(playerRoot);
+
+    const saoPauloYellow = new THREE.MeshPhysicalMaterial({
+      color: '#d4e629',
+      metalness: 0.22,
+      roughness: 0.14,
+      clearcoat: 1.0,
+      clearcoatRoughness: 0.06
+    });
+
+    const plateTex = texLoader.load('./assets/textures/plate_kl55ar0088.png', undefined, undefined, () => {});
+    const plateMesh = new THREE.Mesh(
+      new THREE.PlaneGeometry(0.52, 0.12),
+      new THREE.MeshBasicMaterial({ map: plateTex, color: 0xffffff })
+    );
+    plateMesh.position.set(0, 0.52, 2.38);
+    playerRoot.add(plateMesh);
+
+    function createFallbackCar(colorHex) {
+      const g = new THREE.Group();
+      const body = new THREE.Mesh(
+        new THREE.BoxGeometry(1.9, 0.65, 4.6),
+        new THREE.MeshPhysicalMaterial({ color: colorHex, roughness: 0.2, metalness: 0.3, clearcoat: 1 })
+      );
+      body.position.y = 0.65;
+      body.castShadow = true;
+      g.add(body);
+      const cabin = new THREE.Mesh(
+        new THREE.BoxGeometry(1.6, 0.55, 2.2),
+        new THREE.MeshStandardMaterial({ color: '#14171a', roughness: 0.1, metalness: 0.8 })
+      );
+      cabin.position.set(0, 1.2, -0.15);
+      g.add(cabin);
+      return g;
+    }
+
+    gltfLoader.load(
+      './assets/models/bmw_m4.glb',
+      (gltf) => {
+        const car = gltf.scene;
+        car.traverse((node) => {
+          if (node.isMesh) {
+            node.castShadow = true;
+            node.receiveShadow = true;
+            if (/paint|body|exterior/i.test(node.name)) node.material = saoPauloYellow;
+          }
+        });
+        car.scale.setScalar(1.0);
+        playerRoot.add(car);
+        loadStatus.textContent = 'BMW M4 Competition loaded!';
+      },
+      undefined,
+      () => {
+        playerRoot.add(createFallbackCar('#d4e629'));
+        loadStatus.textContent = 'Put bmw_m4.glb inside assets/models/ for real car mesh';
+      }
+    );
+
+    // Opposite-Lane Real Traffic
+    const trafficDefs = [
+      { path: './assets/models/traffic_fortuner.glb', fallbackColor: '#f1f3f5', t: 0.12, speed: 0.009, laneOffset: 2.8 },
+      { path: './assets/models/traffic_swift.glb', fallbackColor: '#e65b3c', t: 0.28, speed: 0.011, laneOffset: 2.9 },
+      { path: './assets/models/traffic_bike.glb', fallbackColor: '#222831', t: 0.44, speed: 0.013, laneOffset: 1.7 }
+    ];
+    const trafficCars = [];
+
+    trafficDefs.forEach((def) => {
+      const holder = new THREE.Group();
+      scene.add(holder);
+      gltfLoader.load(
+        def.path,
+        (gltf) => {
+          const m = gltf.scene;
+          m.traverse((n) => { if (n.isMesh) { n.castShadow = true; n.receiveShadow = true; } });
+          holder.add(m);
+        },
+        undefined,
+        () => holder.add(createFallbackCar(def.fallbackColor))
+      );
+      trafficCars.push({ ...def, obj: holder });
+    });
+
+    setTimeout(() => loaderEl.classList.add('hidden'), 1200);
+
+    // --- 5. CONTROLS, ROTATION & PHYSICS ---
+    let progressT = 0.02;
+    let laneX = -2.6; // Left lane (Indian driving)
+    let speed = 0; // km/h
+    let camMode = 'chase'; // chase | orbit | auto
+    let tiltEnabled = false;
+    let tiltInput = 0;
+    const keys = { up: false, down: false, left: false, right: false };
+
+    window.addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W') keys.up = true;
+      if (e.key === 'ArrowDown' || e.key === 's' || e.key === 'S') keys.down = true;
+      if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') keys.left = true;
+      if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') keys.right = true;
+    });
+    window.addEventListener('keyup', (e) => {
+      if (e.key === 'ArrowUp' || e.key === 'w' || e.key === 'W') keys.up = false;
+      if (e.key === 'ArrowDown' || e.key === 's' || e.key === 'S') keys.down = false;
+      if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') keys.left = false;
+      if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') keys.right = false;
+    });
+
+    const bindTouch = (id, key) => {
+      const el = document.getElementById(id);
+      el.addEventListener('pointerdown', () => (keys[key] = true));
+      el.addEventListener('pointerup', () => (keys[key] = false));
+      el.addEventListener('pointerleave', () => (keys[key] = false));
+    };
+    bindTouch('tGas', 'up');
+    bindTouch('tBrake', 'down');
+    bindTouch('tLeft', 'left');
+    bindTouch('tRight', 'right');
+
+    // Rotate Landscape Button
+    document.getElementById('btnRotate').addEventListener('click', async () => {
+      try {
+        if (document.documentElement.requestFullscreen) await document.documentElement.requestFullscreen();
+        if (screen.orientation?.lock) {
+          await screen.orientation.lock('landscape');
+        } else {
+          appEl.classList.toggle('force-landscape');
+        }
+      } catch {
+        appEl.classList.toggle('force-landscape');
+      }
+      setTimeout(onResize, 250);
+    });
+
+    // Camera & Auto-Rotate
+    document.getElementById('btnCam').addEventListener('click', (e) => {
+      camMode = camMode === 'chase' ? 'orbit' : 'chase';
+      e.target.textContent = camMode === 'chase' ? 'Camera: Chase' : 'Camera: 360 Orbit';
+    });
+    document.getElementById('btnAutoRotate').addEventListener('click', (e) => {
+      controls.autoRotate = !controls.autoRotate;
+      controls.autoRotateSpeed = 2.2;
+      e.target.classList.toggle('active', controls.autoRotate);
+      e.target.textContent = controls.autoRotate ? 'Auto-Rotate: On' : 'Auto-Rotate: Off';
+      if (controls.autoRotate) camMode = 'orbit';
+    });
+
+    // Phone Gyroscope Tilt Steering
+    document.getElementById('btnTilt').addEventListener('click', async (e) => {
+      if (!tiltEnabled && typeof DeviceOrientationEvent !== 'undefined' && DeviceOrientationEvent.requestPermission) {
+        await DeviceOrientationEvent.requestPermission();
+      }
+      tiltEnabled = !tiltEnabled;
+      e.target.classList.toggle('active', tiltEnabled);
+      e.target.textContent = tiltEnabled ? 'Tilt Steer: On' : 'Tilt Steer: Off';
+    });
+    window.addEventListener('deviceorientation', (ev) => {
+      if (tiltEnabled && ev.gamma !== null) tiltInput = THREE.MathUtils.clamp(ev.gamma / 22, -1, 1);
+    });
+
+    document.getElementById('btnReset').addEventListener('click', () => {
+      progressT = 0.02; laneX = -2.6; speed = 0;
+    });
+
+    function onResize() {
+      const rotated = appEl.classList.contains('force-landscape');
+      const w = rotated ? window.innerHeight : window.innerWidth;
+      const h = rotated ? window.innerWidth : window.innerHeight;
+      camera.aspect = w / h;
+      camera.updateProjectionMatrix();
+      renderer.setSize(w, h);
+    }
+    window.addEventListener('resize', onResize);
+
+    // Minimap
+    const miniCtx = document.getElementById('minimapCanvas').getContext('2d');
+    function drawMinimap() {
+      miniCtx.clearRect(0, 0, 130, 130);
+      miniCtx.strokeStyle = 'rgba(255,255,255,0.7)';
+      miniCtx.lineWidth = 4;
+      miniCtx.beginPath();
+      for (let i = 0; i <= 40; i++) {
+        const pt = roadCurve.getPointAt(i / 40);
+        const mx = 65 + pt.x * 0.65;
+        const my = 115 + pt.z * 0.06;
+        if (i === 0) miniCtx.moveTo(mx, my);
+        else miniCtx.lineTo(mx, my);
+      }
+      miniCtx.stroke();
+
+      const p = roadCurve.getPointAt(progressT);
+      miniCtx.fillStyle = '#d4e629';
+      miniCtx.beginPath();
+      miniCtx.arc(65 + p.x * 0.65, 115 + p.z * 0.06, 5, 0, Math.PI * 2);
+      miniCtx.fill();
+    }
+
+    // --- 6. MAIN GAME LOOP ---
+    const clock = new THREE.Clock();
+    function animate() {
+      requestAnimationFrame(animate);
+      const dt = Math.min(clock.getDelta(), 0.05);
+
+      if (keys.up) speed = Math.min(speed + 85 * dt, 240);
+      else if (keys.down) speed = Math.max(speed - 120 * dt, 0);
+      else speed = Math.max(speed - 28 * dt, 0);
+
+      const steer = (keys.right ? 1 : 0) - (keys.left ? 1 : 0) + (tiltEnabled ? tiltInput : 0);
+      laneX = THREE.MathUtils.clamp(laneX + steer * (3.5 + speed * 0.025) * dt, -4.4, 4.4);
+
+      progressT = (progressT + (speed * 0.00018) * dt) % 0.96;
+      const pt = roadCurve.getPointAt(progressT);
+      const tan = roadCurve.getTangentAt(progressT);
+      const right = new THREE.Vector3(-tan.z, 0, tan.x).normalize();
+
+      playerRoot.position.copy(pt).addScaledVector(right, laneX);
+      playerRoot.lookAt(pt.clone().add(tan));
+
+      // Opposite-lane Traffic Movement
+      trafficCars.forEach((tc) => {
+        tc.t -= tc.speed * dt;
+        if (tc.t < 0.01) tc.t = 0.96;
+        const tp = roadCurve.getPointAt(tc.t);
+        const ttan = roadCurve.getTangentAt(tc.t);
+        const tright = new THREE.Vector3(-ttan.z, 0, ttan.x).normalize();
+        tc.obj.position.copy(tp).addScaledVector(tright, tc.laneOffset);
+        tc.obj.lookAt(tp.clone().sub(ttan)); // Face oncoming direction
+      });
+
+      // Camera Chase vs 360 Orbit
+      controls.target.copy(playerRoot.position).add(new THREE.Vector3(0, 1.1, 0));
+      if (camMode === 'chase') {
+        const backOffset = tan.clone().multiplyScalar(-7.4).add(new THREE.Vector3(0, 2.55, 0));
+        camera.position.lerp(playerRoot.position.clone().add(backOffset), 0.09);
+      }
+      controls.update();
+
+      document.getElementById('speedTxt').textContent = Math.round(speed);
+      document.getElementById('gearTxt').textContent = speed < 5 ? 'N' : `G${Math.min(7, Math.ceil(speed / 35))}`;
+      drawMinimap();
+      renderer.render(scene, camera);
+    }
+    animate();
+  </script>
+</body>
+</html>
